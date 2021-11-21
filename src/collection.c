@@ -39,21 +39,75 @@
 
 void collection_init(struct collection *col)
 {
-	col->list = malloc(sizeof(void *) * CAPACITY_STEP);
+	col->list = calloc(CAPACITY_STEP, sizeof(void *));
 	assert(col->list);
-	INIT_NULL(col->list, CAPACITY_STEP);
 	col->capacity = CAPACITY_STEP;
+}
+
+collection_t* collection_new(void)
+{
+	collection_t *col = malloc(sizeof(collection_t));
+	if (!col) return NULL;
+
+	col->list = calloc(CAPACITY_STEP, sizeof(void *));
+	if (!col->list) {
+		free(col);
+		return NULL;
+	}
+	col->capacity = CAPACITY_STEP;
+
+	return col;
 }
 
 void collection_free(struct collection *col)
 {
+	assert(col->list);
+
 	free(col->list);
 	col->list = NULL;
 	col->capacity = 0;
 }
 
+void collection_free_all(struct collection *col)
+{
+	assert(col);
+	assert(col->list);
+
+	for (int i = 0; i < col->capacity; i++)
+	{
+		if (col->list[i] != NULL)
+		{
+			free(col->list[i]);
+			col->list[i] = NULL;
+		}
+	}
+	collection_free(col);
+}
+
+void collection_ensure_capacity(struct collection *col, size_t capacity)
+{
+	assert(col);
+	assert(col->list);
+	assert(capacity > 0);
+
+	if (col->capacity < (int)capacity)
+	{
+		void **newlist = realloc(col->list, sizeof(void*) * capacity);
+		assert(newlist);
+		col->list = newlist;
+		INIT_NULL(&col->list[col->capacity], capacity - col->capacity);
+		col->capacity = capacity;
+	}
+
+	return;
+}
+
 void collection_add(struct collection *col, void *element)
 {
+	assert(col);
+	assert(col->list);
+	assert(element);
+
 	int i;
 	for(i=0; i<col->capacity; i++) {
 		if(!col->list[i]) {
@@ -71,6 +125,10 @@ void collection_add(struct collection *col, void *element)
 
 int collection_remove(struct collection *col, void *element)
 {
+	assert(col);
+	assert(col->list);
+	assert(element);
+
 	int i;
 	for(i=0; i<col->capacity; i++) {
 		if(col->list[i] == element) {
@@ -84,6 +142,9 @@ int collection_remove(struct collection *col, void *element)
 
 int collection_count(struct collection *col)
 {
+	assert(col);
+	assert(col->list);
+
 	int i, cnt = 0;
 	for(i=0; i<col->capacity; i++) {
 		if(col->list[i])
@@ -95,7 +156,11 @@ int collection_count(struct collection *col)
 void collection_copy(struct collection *dest, struct collection *src)
 {
 	if (!dest || !src) return;
+	assert(src->list);
+
 	dest->capacity = src->capacity;
 	dest->list = malloc(sizeof(void*) * src->capacity);
+	assert(dest->list);
+
 	memcpy(dest->list, src->list, sizeof(void*) * src->capacity);
 }
