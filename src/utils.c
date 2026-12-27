@@ -22,6 +22,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  */
 
+/* _CRT_RAND_S must be defined before stdlib.h is included */
+#if defined(_WIN32) && !defined(_CRT_RAND_S)
+#define _CRT_RAND_S
+#endif
+
 #ifdef HAVE_CONFIG_H
 #include <config.h>
 #endif
@@ -36,6 +41,11 @@
 #include <inttypes.h>
 #include <ctype.h>
 #include <errno.h>
+#ifdef _WIN32
+#include <windows.h>
+#elif defined(HAVE_SYS_RANDOM_H)
+#include <sys/random.h>
+#endif
 
 #include "common.h"
 #include "libimobiledevice-glue/utils.h"
@@ -225,26 +235,118 @@ char *string_toupper(char* str)
 	return res;
 }
 
-static int get_rand(int min, int max)
+/* Fill buf with len bytes from the OS CSPRNG. Returns 0 on success, -1 if
+ * no OS random source was available (caller should use a fallback). */
+static int fill_random_bytes(void *buf, size_t len)
 {
-	int retval = (rand() % (max - min)) + min;
-	return retval;
+#ifdef _WIN32
+	unsigned char *p = (unsigned char*)buf;
+	size_t remaining = len;
+	while (remaining > 0) {
+		unsigned int r = 0;
+		if (rand_s(&r) != 0) {
+			return -1;
+		}
+		size_t n = (remaining < sizeof(r)) ? remaining : sizeof(r);
+		memcpy(p, &r, n);
+		p += n;
+		remaining -= n;
+	}
+	return 0;
+#else
+#if defined(HAVE_GETRANDOM)
+	{
+		size_t off = 0;
+		while (off < len) {
+			ssize_t n = getrandom((unsigned char*)buf + off, len - off, 0);
+			if (n < 0) {
+				if (errno == EINTR) {
+					continue;
+				}
+				break;
+			}
+			off += (size_t)n;
+		}
+		if (off == len) {
+			return 0;
+		}
+	}
+#endif
+#if defined(HAVE_ARC4RANDOM_BUF)
+	arc4random_buf(buf, len);
+	return 0;
+#else
+	{
+		FILE *f = fopen("/dev/urandom", "rb");
+		if (f) {
+			size_t n = fread(buf, 1, len, f);
+			fclose(f);
+			if (n == len) {
+				return 0;
+			}
+		}
+	}
+	return -1;
+#endif
+#endif
+}
+
+/* Last-resort fallback if no OS RNG is available at all: seed the libc PRNG
+ * exactly once per process (not on every call, which would make calls within
+ * the same time quantum produce identical output) using the best available
+ * clock source. */
+static void seed_fallback_rand(void)
+{
+	static int seeded = 0;
+	if (seeded) {
+		return;
+	}
+	seeded = 1;
+
+	uint64_t seed;
+#ifdef _WIN32
+	LARGE_INTEGER qpc;
+	if (QueryPerformanceCounter(&qpc)) {
+		seed = (uint64_t)qpc.QuadPart;
+	} else {
+		seed = (uint64_t)time(NULL);
+	}
+#else
+	struct timespec ts;
+	if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+		seed = ((uint64_t)ts.tv_sec << 32) ^ (uint64_t)ts.tv_nsec;
+	} else {
+		seed = (uint64_t)time(NULL);
+	}
+#endif
+	seed ^= (uint64_t)(uintptr_t)&seeded;
+	srand((unsigned int)(seed ^ (seed >> 32)));
 }
 
 char *generate_uuid()
 {
 	const char *chars = "ABCDEF0123456789";
-	int i = 0;
+	unsigned char rnd[16];
+	int i;
 	char *uuid = (char *) malloc(sizeof(char) * 37);
 
-	srand(time(NULL));
+	if (fill_random_bytes(rnd, sizeof(rnd)) != 0) {
+		seed_fallback_rand();
+		for (i = 0; i < (int)sizeof(rnd); i++) {
+			rnd[i] = (unsigned char)rand();
+		}
+	}
 
+	int nibble_idx = 0;
 	for (i = 0; i < 36; i++) {
 		if (i == 8 || i == 13 || i == 18 || i == 23) {
 			uuid[i] = '-';
 			continue;
 		}
-		uuid[i] = chars[get_rand(0, 16)];
+		unsigned char byte = rnd[nibble_idx / 2];
+		unsigned char nibble = (nibble_idx % 2 == 0) ? (byte >> 4) : (byte & 0x0F);
+		uuid[i] = chars[nibble];
+		nibble_idx++;
 	}
 
 	/* make it a real string */
