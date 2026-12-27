@@ -112,7 +112,7 @@ AM_CONDITIONAL(WIN32, test x$win32 = xtrue)
 AC_CHECK_MEMBER(struct dirent.d_type, AC_DEFINE(HAVE_DIRENT_D_TYPE, 1, [define if struct dirent has member d_type]),, [#include <dirent.h>])
 
 CACHED_CFLAGS="$CFLAGS"
-CFLAGS+=" $libplist_CFLAGS -Werror"
+CFLAGS="$CFLAGS $libplist_CFLAGS -Werror"
 
 # check if libplist has plist_new_unix_date()
 AC_CACHE_CHECK(for plist_new_unix_date, ac_cv_plist_unix_date,
@@ -130,7 +130,7 @@ CFLAGS="$CACHED_CFLAGS"
 AS_COMPILER_FLAGS(GLOBAL_CFLAGS, "-Wall -Wextra -Wmissing-declarations -Wredundant-decls -Wshadow -Wpointer-arith -Wwrite-strings -Wswitch-default -Wno-unused-parameter -fsigned-char -fvisibility=hidden")
 
 if test "x$enable_static" = "xyes" -a "x$enable_shared" = "xno"; then
-  GLOBAL_CFLAGS+=" -DLIMD_GLUE_STATIC"
+  GLOBAL_CFLAGS="$GLOBAL_CFLAGS -DLIMD_GLUE_STATIC"
 fi
 
 AC_SUBST(GLOBAL_CFLAGS)
