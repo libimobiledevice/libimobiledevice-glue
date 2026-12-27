@@ -1943,6 +1943,7 @@ int socket_check_fd(int fd, fd_mode fdm, unsigned int timeout)
 
 int socket_accept(int fd, uint16_t port)
 {
+	(void)port; // unused, kept for API compatibility
 #ifdef _WIN32
 	int addr_len;
 #else
