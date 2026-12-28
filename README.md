@@ -10,6 +10,7 @@ Library with common code used by the libraries and tools around the
 - [Building](#building)
   - [Prerequisites](#prerequisites)
     - [Linux (Debian/Ubuntu based)](#linux-debianubuntu-based)
+    - [Linux (openSUSE based)](#linux-opensuse-based)
     - [macOS](#macos)
     - [Windows](#windows)
   - [Configuring the source tree](#configuring-the-source-tree)
@@ -67,6 +68,22 @@ section of the README on how to build it. Note that some platforms might have it
   ```
 
   In case libplist-dev is not available, you can manually build and install it. See note above.
+
+#### Linux (openSUSE based)
+
+* Install all required dependencies and build tools:
+  ```shell
+  sudo zypper install \
+  	gcc \
+  	gcc-c++ \
+  	make \
+  	pkg-config \
+  	git \
+  	autoconf \
+  	automake \
+  	libtool \
+  	libplist-2_0-devel
+  ```
 
 #### macOS
 
